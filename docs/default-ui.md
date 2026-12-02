@@ -20,6 +20,18 @@ starts and closes the session. One control setting, enabled while the session is
 is passed to both video input and navigation. Display-only mode keeps video visible.
 The backend remains responsible for authorization.
 
+The navigation row is a dark Cloud-style bar inside the screen (Back / Home / Recent) with fixed
+colors that do not follow `StreamTheme`. Pass `deviceState: "stopped"` (the API state of the device)
+to show a dark "Device stopped" screen with a power-icon pill at the bottom-left and a white round
+Play button. Tapping Play calls `onResume`; the pill shows a spinner and "Starting" until
+`deviceState` changes or `onResume` throws (cancellation included). While stopped, video, overlays,
+the publish pill, navigation and input are replaced by this screen. Parameters: `deviceState`,
+`showsResumeButton` (default `true`; `false` hides Play) and `onResume`. Labels: `resume`
+("Resume device"), `stopped` ("Device stopped") and `starting` ("Starting").
+
+After the device leaves `stopped`, call the session's retry when its status is unavailable, or
+start a fresh session; do not start a session while the device is stopped.
+
 Light tokens are the default, regardless of the phone's appearance. Opt into dark with
 `.streamTheme(.dark)`, or explicitly follow the host with `.streamThemeFollowsSystem(light: .light, dark: .dark)` (both palettes are customizable).
 Every React semantic color token is available: background, foreground, card,
@@ -31,7 +43,7 @@ Defaults convert the React CSS OKLCH values once using CSS Color 4's OKLab-to-li
 matrix and sRGB transfer function, clamping out-of-gamut channels to [0, 1]. The dark
 border preserves the source's 10% white alpha. Colors are stored as gamma-encoded sRGB.
 
-`StreamLabels` contains stream/navigation labels, including `disconnected`, shown while reconnecting
+`StreamLabels` contains stream/navigation/stopped-screen labels, including `disconnected`, shown while reconnecting
 after an open session dropped (`StreamOverlayState.error` carries the latest `StreamConnectionError`
 for custom slots); `TaskApprovalLabels` independently
 contains approval labels via `.taskApprovalLabels(_:)`. `connecting` replaces React's

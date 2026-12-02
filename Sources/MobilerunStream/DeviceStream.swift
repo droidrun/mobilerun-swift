@@ -51,15 +51,26 @@ import MobilerunStreamCore
     private let showsPublishControls: Bool
     private let showsNavigation: Bool
     private let slots: StreamSlots
+    private let deviceState: String?
+    private let showsResumeButton: Bool
+    private let onResume: (@MainActor () async throws -> Void)?
+    /// `deviceState` is the API state of the device; `"stopped"` shows the stopped view. `onResume`
+    /// runs when the user taps Play. The session stays host-owned and is never closed here.
     public init(session: DeviceStreamSession, hasControl: Bool = true,
                 showsNavigation: Bool = true, slots: StreamSlots = StreamSlots(),
-                handle: DeviceStreamHandle? = nil) {
+                handle: DeviceStreamHandle? = nil, deviceState: String? = nil,
+                showsResumeButton: Bool = true, onResume: (@MainActor () async throws -> Void)? = nil) {
         self.init(session: session, hasControl: hasControl, showsNavigation: showsNavigation,
-                  slots: slots, handle: handle, showsPublishControls: true)
+                  slots: slots, handle: handle, showsPublishControls: true, deviceState: deviceState,
+                  showsResumeButton: showsResumeButton, onResume: onResume)
     }
     public init(session: DeviceStreamSession, hasControl: Bool = true,
                 showsNavigation: Bool = true, slots: StreamSlots = StreamSlots(),
-                handle: DeviceStreamHandle? = nil, showsPublishControls: Bool = true) {
+                handle: DeviceStreamHandle? = nil, showsPublishControls: Bool = true,
+                deviceState: String? = nil, showsResumeButton: Bool = true,
+                onResume: (@MainActor () async throws -> Void)? = nil) {
+        self.deviceState = deviceState; self.showsResumeButton = showsResumeButton
+        self.onResume = onResume
         self.session = session; self.hasControl = hasControl
         self.showsPublishControls = showsPublishControls
         self.showsNavigation = showsNavigation; self.slots = slots; self.suppliedHandle = handle
@@ -67,12 +78,18 @@ import MobilerunStreamCore
     }
     public var body: some View {
         let handle = suppliedHandle ?? defaultHandle
-        let presentation = StreamPresentation(status: session.status, hasControl: hasControl, isClosed: session.isClosed)
+        let presentation = StreamPresentation(status: session.status, hasControl: hasControl,
+            isClosed: session.isClosed, deviceState: deviceState, showsNavigation: showsNavigation)
         VStack(spacing: 0) {
             let context = StreamOverlayState(status: session.status, labels: labels, hasVideo: session.videoSize != nil, error: session.lastError, retry: session.retry)
             ZStack {
                 theme.background
-                DeviceStreamView(session: session, hasControl: presentation.canControl, handle: handle)
+                if presentation.showsStopped {
+                    DeviceStopped(deviceState: deviceState, labels: labels,
+                                  showsResumeButton: showsResumeButton, onResume: onResume)
+                } else {
+                    DeviceStreamView(session: session, hasControl: presentation.canControl, handle: handle)
+                }
                 if presentation.showsPlaceholder { slots.placeholder(context).allowsHitTesting(false) }
                 if presentation.showsUnavailable { slots.unavailable(context) }
             }
@@ -80,11 +97,11 @@ import MobilerunStreamCore
                 let publish = PublishPresentation(capabilities: session.publishCapabilities,
                     cameraSupported: session.supportsPublishCamera, shown: showsPublishControls,
                     phase: session.publishState.phase, reason: session.publishState.reason)
-                if publish.visible {
+                if publish.visible && !presentation.showsStopped {
                     StreamPublishPill(session: session, presentation: publish).padding(16)
                 }
             }.clipped()
-            if showsNavigation {
+            if presentation.showsNavigation {
                 slots.navigation(StreamNavigationState(canControl: presentation.canControl,
                                                        onAction: handle.sendSystemKey))
             }
@@ -150,24 +167,37 @@ import MobilerunStreamCore
     }
 }
 @MainActor public struct StreamNavigationBar: View {
-    @Environment(\.streamTheme) private var theme
     @Environment(\.streamLabels) private var labels
     public var state: StreamNavigationState
     public init(state: StreamNavigationState) { self.state = state }
     public var body: some View {
-        StreamGlassGroup {
-            HStack(spacing: 8) {
-                key(.back, symbol: "chevron.left", label: labels.back)
-                key(.home, symbol: "house", label: labels.home)
-                key(.recent, symbol: "square.grid.2x2", label: labels.recent)
-            }.frame(height: StreamMetrics.navigationHeight)
-        }.background(theme.background)
-            .overlay(alignment: .top) { Rectangle().fill(theme.border).frame(height: 1) }
+        HStack {
+            key(.back, symbol: "chevron.left", label: labels.back)
+            Spacer(minLength: 0)
+            key(.home, symbol: "circle", label: labels.home)
+            Spacer(minLength: 0)
+            key(.recent, symbol: "square", label: labels.recent)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 4)
+        .frame(maxWidth: .infinity)
+        .background(Color.black.opacity(0.95))
     }
     private func key(_ key: SystemKey, symbol: String, label: String) -> some View {
         Button { if state.canControl { state.onAction(key) } } label: {
-            Image(systemName: symbol).frame(maxWidth: .infinity, maxHeight: .infinity)
-        }.modifier(StreamChromeButton(kind: .navigation)).accessibilityLabel(label).disabled(!state.canControl)
+            Image(systemName: symbol).font(.system(size: 14))
+                .frame(width: 28, height: 28).contentShape(Circle())
+        }
+        .buttonStyle(StreamNavigationKeyStyle())
+        .accessibilityLabel(label).disabled(!state.canControl)
+    }
+}
+/// Cloud look: fixed colours that do not follow `StreamTheme`.
+private struct StreamNavigationKeyStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundColor(Color.white.opacity(enabled ? 0.55 : 0.3))
+            .background(Circle().fill(Color.white.opacity(configuration.isPressed ? 0.1 : 0)))
     }
 }
 #endif
