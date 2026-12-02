@@ -76,8 +76,8 @@ and `StreamUnavailableView` can also be used independently.
 ## Liquid Glass chrome
 
 On iOS 26+, chrome uses native Liquid Glass by default: the status pill and retry card
-use themed glass surfaces, navigation uses one glass-effect container, and Retry/Approve
-use prominent glass buttons. Secondary approval and navigation actions use glass buttons.
+use themed glass surfaces, and Retry/Approve use prominent glass buttons. Secondary
+approval actions use glass buttons. The navigation row is the fixed dark bar described above.
 The video renderer never receives a glass effect. While reconnecting retains video, the
 placeholder has an opaque theme background so glass cannot sample it; the phone glyph
 appears only when no video is available.

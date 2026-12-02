@@ -171,11 +171,9 @@ import MobilerunStreamCore
     public var state: StreamNavigationState
     public init(state: StreamNavigationState) { self.state = state }
     public var body: some View {
-        HStack {
+        HStack(spacing: 0) {
             key(.back, symbol: "chevron.left", label: labels.back)
-            Spacer(minLength: 0)
             key(.home, symbol: "circle", label: labels.home)
-            Spacer(minLength: 0)
             key(.recent, symbol: "square", label: labels.recent)
         }
         .padding(.horizontal, 12).padding(.vertical, 4)
@@ -188,6 +186,7 @@ import MobilerunStreamCore
                 .frame(width: 28, height: 28).contentShape(Circle())
         }
         .buttonStyle(StreamNavigationKeyStyle())
+        .frame(maxWidth: .infinity)
         .accessibilityLabel(label).disabled(!state.canControl)
     }
 }
