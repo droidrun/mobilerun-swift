@@ -45,8 +45,7 @@ import MobilerunStreamCore
     @StateObject private var lifecycle: StreamLifecycleAdapter
     @State private var defaultHandle = DeviceStreamHandle()
     /// Measured height of the navigation slot; zero for an empty slot.
-    @State private var navigationHeight: CGFloat = 0
-    @State private var navigationPasses = 0
+    @State private var navigation = NavigationMeasure()
     private let suppliedHandle: DeviceStreamHandle?
     @Environment(\.streamTheme) private var theme
     @Environment(\.streamLabels) private var labels
@@ -85,7 +84,9 @@ import MobilerunStreamCore
             isClosed: session.isClosed, deviceState: deviceState, showsNavigation: showsNavigation,
             controlOpen: session.controlOpen)
         GeometryReader { proxy in
-            let rowHeight = presentation.showsNavigation ? navigationHeight : 0
+            let rowHeight = presentation.showsNavigation ? navigation.height : 0
+            let cycle = NavigationMeasure.Key(container: proxy.size, streaming: presentation.isStreaming,
+                target: ObjectIdentifier(session), video: session.videoSize)
             let box = presentation.isStreaming ? StreamStageLayout(
                 container: proxy.size, navigationHeight: rowHeight, size: session.videoSize) : nil
             VStack(spacing: 0) {
@@ -97,19 +98,18 @@ import MobilerunStreamCore
                                                            onAction: handle.sendSystemKey))
                         .frame(maxWidth: box?.navigation.width ?? .infinity)
                         .background(GeometryReader { row in
-                            Color.clear.preference(key: NavigationHeightKey.self, value: row.size.height)
+                            let sample = NavigationMeasure.Sample(height: row.size.height, key: cycle)
+                            Color.clear.preference(key: NavigationHeightKey.self, value: sample)
                         })
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
-            .onPreferenceChange(NavigationHeightKey.self) { measured in
-                // The row is measured at the fitted width: fit again with a changed height, at most
-                // twice per container size, so video plus row stay inside the container.
-                guard abs(measured - navigationHeight) > 0.5, navigationPasses < 2 else { return }
-                navigationPasses += 1
-                navigationHeight = measured
+            .onPreferenceChange(NavigationHeightKey.self) { sample in
+                // The sample carries the inputs of the render that measured it, so a measurement is
+                // never attributed to an older cycle. No sample means the row is not shown.
+                guard let sample else { return }
+                navigation.record(sample)
             }
-            .onChange(of: proxy.size) { _ in navigationPasses = 0 }
         }
         .font(theme.typography).foregroundColor(theme.foreground)
         .onAppear { lifecycle.rebind(session: session); lifecycle.start() }
@@ -121,9 +121,40 @@ import MobilerunStreamCore
     }
 }
 
+/// Bounded measurement of the navigation slot. The row is measured at the fitted width, so a changed
+/// height fits once more. Each cycle (one set of layout inputs) allows at most two such passes; a new
+/// container size, stream state, target or video size starts a new cycle. Hidden rows are not measured.
+struct NavigationMeasure: Equatable {
+    struct Key: Equatable {
+        let container: CGSize
+        let streaming: Bool
+        let target: ObjectIdentifier
+        let video: VideoSize?
+    }
+    struct Sample: Equatable {
+        let height: CGFloat
+        let key: Key
+    }
+    static let maxPasses = 2
+    private(set) var height: CGFloat = 0
+    private var key: Key?
+    private var passes = 0
+    mutating func record(_ sample: Sample) {
+        if key != sample.key {
+            key = sample.key
+            passes = 0
+        }
+        guard abs(sample.height - height) > 0.5, passes < Self.maxPasses else { return }
+        passes += 1
+        height = sample.height
+    }
+}
+
 private struct NavigationHeightKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+    static let defaultValue: NavigationMeasure.Sample? = nil
+    static func reduce(value: inout NavigationMeasure.Sample?, nextValue: () -> NavigationMeasure.Sample?) {
+        value = nextValue() ?? value
+    }
 }
 
 extension DeviceStream {

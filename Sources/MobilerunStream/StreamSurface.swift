@@ -4,10 +4,6 @@
 #if os(iOS)
 import SwiftUI
 
-enum StreamMetrics {
-    static let navigationHeight: CGFloat = 40
-}
-
 /// Chrome appearance. Glass uses the native effect on iOS 26+; solid works on every supported OS.
 public enum StreamSurfaceStyle: Sendable, Equatable { case glass, solid }
 
