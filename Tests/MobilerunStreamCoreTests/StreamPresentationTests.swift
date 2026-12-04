@@ -44,19 +44,58 @@ import Testing
                                        resuming: resuming)
         #expect(play.showsResume == expected)
     }
-    @Test func resumeProgressFollowsTapFailureAndStateChange() {
+    @Test func resumeProgressFollowsTapSettleAndStateChange() {
         var progress = ResumeProgress()
         #expect(!progress.resuming)
         let first = progress.begin()
-        #expect(first)
+        #expect(first != nil)
         #expect(progress.resuming)
+        #expect(progress.begin() == nil)
+        progress.settle(first!)
+        #expect(!progress.resuming)
         let second = progress.begin()
-        #expect(!second)
-        progress.fail()
+        #expect(second != nil)
+        progress.reset()
         #expect(!progress.resuming)
-        let third = progress.begin()
-        #expect(third)
-        progress.deviceStateChanged()
+    }
+    @Test func settleOfAnEarlierTargetIsIgnored() {
+        var progress = ResumeProgress()
+        let old = progress.begin()!
+        progress.reset()
         #expect(!progress.resuming)
+        let current = progress.begin()!
+        progress.settle(old)
+        #expect(progress.resuming)
+        progress.settle(current)
+        #expect(!progress.resuming)
+    }
+    @Test func staleSettleAfterStateChangeDoesNotEndANewerAttempt() {
+        var progress = ResumeProgress()
+        let first = progress.begin()!
+        progress.reset()
+        let second = progress.begin()!
+        progress.settle(first)
+        #expect(progress.resuming)
+        progress.settle(second)
+        #expect(!progress.resuming)
+    }
+    @Test(arguments: [
+        (StreamStatus.connected, true, true, true),
+        (.connected, true, false, false),
+        (.connected, false, true, false),
+        (.connecting, true, true, false),
+        (.reconnecting(attempt: 1), true, true, false),
+        (.unavailable, true, true, false),
+    ])
+    func navigationNeedsLiveControlAndAnOpenChannel(
+        status: StreamStatus, hasControl: Bool, open: Bool, expected: Bool
+    ) {
+        let presentation = StreamPresentation(status: status, hasControl: hasControl, controlOpen: open)
+        #expect(presentation.navigationEnabled == expected)
+    }
+    @Test func streamingMeansConnectedAndNotStopped() {
+        #expect(StreamPresentation(status: .connected, hasControl: true).isStreaming)
+        #expect(!StreamPresentation(status: .connected, hasControl: true, deviceState: "stopped").isStreaming)
+        #expect(!StreamPresentation(status: .connecting, hasControl: true).isStreaming)
     }
 }

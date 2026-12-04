@@ -21,10 +21,13 @@ is passed to both video input and navigation. Display-only mode keeps video visi
 The backend remains responsible for authorization.
 
 The navigation row is a dark Cloud-style bar inside the screen (Back / Home / Recent) with fixed
-colors that do not follow `StreamTheme`. Pass `deviceState: "stopped"` (the API state of the device)
+colors that do not follow `StreamTheme`. While streaming, the video is the fitted frame (9/20 until the
+frame size is known) and the row sits directly under it at the same width; keys are enabled only while
+the control data channel is open. Pass `deviceState: "stopped"` (the API state of the device)
 to show a dark "Device stopped" screen with a power-icon pill at the bottom-left and a white round
 Play button. Tapping Play calls `onResume`; the pill shows a spinner and "Starting" until
-`deviceState` changes or `onResume` throws (cancellation included). While stopped, video, overlays,
+`onResume` settles (returns or throws, cancellation included) or `deviceState` changes; Play returns if
+the device is still stopped. A settle of an earlier session's resume is ignored. While stopped, video, overlays,
 the publish pill, navigation and input are replaced by this screen. Parameters: `deviceState`,
 `showsResumeButton` (default `true`; `false` hides Play) and `onResume`. Labels: `resume`
 ("Resume device"), `stopped` ("Device stopped") and `starting` ("Starting").

@@ -6,12 +6,15 @@ import SwiftUI
 import MobilerunStreamCore
 
 /// Black screen with a status pill and, when allowed, a Play button. Tapping Play calls `onResume`
-/// once; "Starting" shows until `deviceState` changes or `onResume` throws.
+/// once; "Starting" shows until `onResume` settles or `deviceState` changes. A settle of a resume
+/// that started for an earlier `target` is ignored.
 @MainActor struct DeviceStopped: View {
     let deviceState: String?
     let labels: StreamLabels
     let showsResumeButton: Bool
     let onResume: (@MainActor () async throws -> Void)?
+    let target: ObjectIdentifier
+    @Environment(\.streamTheme) private var theme
     @State private var progress = ResumeProgress()
     @State private var task: Task<Void, Never>?
 
@@ -24,7 +27,8 @@ import MobilerunStreamCore
             pill.padding(16)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onChange(of: deviceState) { _ in progress.deviceStateChanged() }
+        .onChange(of: deviceState) { _ in progress.reset() }
+        .onChange(of: target) { _ in progress.reset() }
         .onDisappear { task?.cancel() }
     }
 
@@ -48,7 +52,7 @@ import MobilerunStreamCore
                 Text(labels.stopped)
             }
         }
-        .font(.footnote).foregroundColor(pillContent)
+        .font(theme.typography).foregroundColor(pillContent)
         .padding(.horizontal, 12).padding(.vertical, 6)
         .background(Capsule().fill(Color.black.opacity(0.8)))
         .overlay(Capsule().stroke(Color.white.opacity(0.15), lineWidth: 1))
@@ -59,13 +63,10 @@ import MobilerunStreamCore
 
     private func resume() {
         guard let onResume else { return }
-        guard progress.begin() else { return }
+        guard let ticket = progress.begin() else { return }
         task = Task { @MainActor in
-            do {
-                try await onResume()
-            } catch {
-                progress.fail()
-            }
+            do { try await onResume() } catch {}
+            progress.settle(ticket)
         }
     }
 }

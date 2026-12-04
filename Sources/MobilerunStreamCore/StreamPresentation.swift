@@ -9,12 +9,18 @@ package struct StreamPresentation {
     /// The device is stopped: the stopped view replaces video and overlays, and input is off.
     package let showsStopped: Bool
     package let showsNavigation: Bool
+    /// The stream is live: the video is fitted into a phone box with the navigation row under it.
+    package let isStreaming: Bool
+    /// Navigation keys need live control and an open control data channel.
+    package let navigationEnabled: Bool
     package init(status: StreamStatus, hasControl: Bool, isClosed: Bool = false,
-                 deviceState: String? = nil, showsNavigation: Bool = true) {
+                 deviceState: String? = nil, showsNavigation: Bool = true, controlOpen: Bool = true) {
         let stopped = deviceState == "stopped"
         showsStopped = stopped
         self.showsNavigation = showsNavigation && !stopped
         canControl = hasControl && !isClosed && status != .unavailable && !stopped
+        isStreaming = status == .connected && !stopped
+        navigationEnabled = canControl && status == .connected && controlOpen
         showsUnavailable = status == .unavailable && !stopped
         switch status {
         case .connecting, .reconnecting: showsPlaceholder = !stopped
@@ -31,17 +37,27 @@ package struct StoppedPresentation {
     }
 }
 
-/// "Starting" state of the stopped view: set by a tap, cleared by a failure or a device state change.
+/// "Starting" state of the stopped view: set by a tap, cleared when `onResume` settles, on a
+/// failure, or on a device state change. A settle of an earlier attempt is ignored.
 package struct ResumeProgress: Equatable {
     package private(set) var resuming = false
+    private var attempt = 0
     package init() {}
-    /// Returns false while a resume is already running, so the caller ignores the tap.
-    package mutating func begin() -> Bool {
-        if resuming { return false }
+    /// Identifies one resume attempt; the next begin invalidates it.
+    package struct Ticket: Equatable { fileprivate let attempt: Int }
+    /// Returns nil while a resume is already running, so the caller ignores the tap.
+    package mutating func begin() -> Ticket? {
+        if resuming { return nil }
         resuming = true
-        return true
+        attempt += 1
+        return Ticket(attempt: attempt)
     }
-    /// Any thrown error, including cancellation, ends the attempt.
-    package mutating func fail() { resuming = false }
-    package mutating func deviceStateChanged() { resuming = false }
+    /// `onResume` returned or threw (including cancellation): the attempt is over.
+    package mutating func settle(_ ticket: Ticket) {
+        guard ticket == Ticket(attempt: attempt) else { return }
+        resuming = false
+    }
+    /// The device state or the target changed: Starting ends. Earlier tickets stay stale because the
+    /// next `begin` issues a new one.
+    package mutating func reset() { resuming = false }
 }

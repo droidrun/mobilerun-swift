@@ -162,7 +162,7 @@ action through `StreamOverlayState`. See the default UI guide for slot builders.
 
 The built-in navigation is a dark Back / Home / Recent row inside the screen. Pass
 `deviceState: "stopped"` to show a dark "Device stopped" screen with a Play button that calls
-`onResume` (spinner pill "Starting" until the state changes or `onResume` throws). Flags:
+`onResume` (spinner pill "Starting" until `onResume` settles or the state changes). Flags:
 `showsNavigation` and `showsResumeButton` (both default `true`). Labels: `resume`, `stopped`,
 `starting`. After the device leaves `stopped`, call the session's retry when its status is
 unavailable, or start a fresh session; do not start a session while the device is stopped.
