@@ -3,7 +3,7 @@
 # Stream keys and connection
 
 In Xcode’s Package Dependencies, add
-`https://github.com/droidrun/mobilerun-swift.git`, choose **Exact Version 0.1.0**,
+`https://github.com/droidrun/mobilerun-swift.git`, choose **Exact Version 0.2.0**,
 and select `MobilerunStream`. Keep your API key on your backend; fetch fresh stream
 credentials there. The session owner creates and starts the session, keeps it across
 view remounts, and closes it on owner teardown (not view disappearance):
@@ -24,9 +24,9 @@ DeviceStream(session: session)
 session.close()
 ```
 
-For a SwiftPM manifest, use `.package(url: "https://github.com/droidrun/mobilerun-swift.git", exact: "0.1.0")`
+For a SwiftPM manifest, use `.package(url: "https://github.com/droidrun/mobilerun-swift.git", exact: "0.2.0")`
 and add `.product(name: "MobilerunStream", package: "mobilerun-swift")` to the app target.
-This resolves the `v0.1.0` git tag once it exists and the repository is public.
+This resolves the `v0.2.0` git tag once it exists and the repository is public.
 
 Run the interactive sample and follow the checklist in [TESTING.md](../TESTING.md).
 See [RELEASING.md](../RELEASING.md) for the API contract and release process.

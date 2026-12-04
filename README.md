@@ -21,7 +21,7 @@
 ·
 <a href="https://cloud.mobilerun.ai">☁️ Mobilerun Cloud</a>
 
-![Version](https://img.shields.io/badge/version-0.1.0-blue.svg)
+![Version](https://img.shields.io/badge/version-0.2.0-blue.svg)
 ![iOS](https://img.shields.io/badge/iOS-15%2B-blue.svg)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Discord](https://img.shields.io/discord/1360219330318696488?color=white&label=Discord&logo=discord&logoColor=white)](https://discord.gg/ZZbKEZZkwK)
@@ -32,10 +32,10 @@
 
 ## Install
 
-Install version 0.1.0 with Swift Package Manager. Add it to your manifest’s dependencies:
+Install version 0.2.0 with Swift Package Manager. Add it to your manifest’s dependencies:
 
 ```swift
-.package(url: "https://github.com/droidrun/mobilerun-swift", exact: "0.1.0")
+.package(url: "https://github.com/droidrun/mobilerun-swift", exact: "0.2.0")
 ```
 
 Add the library product to your app target’s dependencies:
@@ -45,10 +45,10 @@ Add the library product to your app target’s dependencies:
 ```
 
 In Xcode, add `https://github.com/droidrun/mobilerun-swift` in Package
-Dependencies, choose **Exact Version 0.1.0**, and select `MobilerunStream`.
+Dependencies, choose **Exact Version 0.2.0**, and select `MobilerunStream`.
 Then `import MobilerunStream`.
 
-Swift Package Manager resolves exact version `0.1.0` from the `v0.1.0` release tag.
+Swift Package Manager resolves exact version `0.2.0` from the `v0.2.0` release tag.
 The tag must exist before installing this version.
 See the [connection guide](docs/stream-keys.md) for credentials and lifecycle setup.
 
