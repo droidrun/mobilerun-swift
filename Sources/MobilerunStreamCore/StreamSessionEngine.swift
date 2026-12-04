@@ -13,6 +13,14 @@ import MobilerunProtocol
     }
     package var onStatus: (@MainActor (StreamStatus) -> Void)?
     package var onAttemptStarted: (@MainActor () -> Void)?
+    /// True only while the current attempt's reliable control channel is open. Events of a retired
+    /// attempt are dropped by the attempt, and releasing or closing an attempt reports false.
+    package private(set) var controlOpen = false {
+        didSet {
+            if controlOpen != oldValue { onControlOpen?(controlOpen) }
+        }
+    }
+    package var onControlOpen: (@MainActor (Bool) -> Void)?
     /// Reports every counted failure; `final` marks the one that exhausts the retry budget.
     package var onError: (@MainActor (StreamConnectionError) -> Void)?
     /// Receives the one-per-session deprecation notice for static tokens.
@@ -268,6 +276,7 @@ import MobilerunProtocol
     private func releaseAttempt() {
         publisher.disconnect()
         onPeerConnectivity?(false)
+        controlOpen = false
         let previous = attempt
         attempt = nil
         previous?.release()
@@ -614,6 +623,7 @@ import MobilerunProtocol
             case .channel(let id, let open):
                 let wasOpen = openChannels.contains(id)
                 if open { openChannels.insert(id) } else { openChannels.remove(id) }
+                if id == DataChannels.control.id { owner?.controlOpen = open }
                 guard id == DataChannels.control.id, open, !wasOpen else { return }
                 frameRequests.forEach { $0.cancel() }
                 frameRequests.removeAll()

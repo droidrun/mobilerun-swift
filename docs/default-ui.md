@@ -20,6 +20,21 @@ starts and closes the session. One control setting, enabled while the session is
 is passed to both video input and navigation. Display-only mode keeps video visible.
 The backend remains responsible for authorization.
 
+The navigation row is a dark Cloud-style bar inside the screen (Back / Home / Recent) with fixed
+colors that do not follow `StreamTheme`. While streaming, the video is the fitted frame (9/20 until the
+frame size is known) and the row sits directly under it at the same width; keys are enabled only while
+the control data channel is open. Pass `deviceState: "stopped"` (the API state of the device)
+to show a dark "Device stopped" screen with a power-icon pill at the bottom-left and a white round
+Play button. Tapping Play calls `onResume`; the pill shows a spinner and "Starting" until
+`onResume` settles (returns or throws, cancellation included) or `deviceState` changes; Play returns if
+the device is still stopped. A settle of an earlier session's resume is ignored. While stopped, video, overlays,
+the publish pill, navigation and input are replaced by this screen. Parameters: `deviceState`,
+`showsResumeButton` (default `true`; `false` hides Play) and `onResume`. Labels: `resume`
+("Resume device"), `stopped` ("Device stopped") and `starting` ("Starting").
+
+After the device leaves `stopped`, call the session's retry when its status is unavailable, or
+start a fresh session; do not start a session while the device is stopped.
+
 Light tokens are the default, regardless of the phone's appearance. Opt into dark with
 `.streamTheme(.dark)`, or explicitly follow the host with `.streamThemeFollowsSystem(light: .light, dark: .dark)` (both palettes are customizable).
 Every React semantic color token is available: background, foreground, card,
@@ -31,7 +46,7 @@ Defaults convert the React CSS OKLCH values once using CSS Color 4's OKLab-to-li
 matrix and sRGB transfer function, clamping out-of-gamut channels to [0, 1]. The dark
 border preserves the source's 10% white alpha. Colors are stored as gamma-encoded sRGB.
 
-`StreamLabels` contains stream/navigation labels, including `disconnected`, shown while reconnecting
+`StreamLabels` contains stream/navigation/stopped-screen labels, including `disconnected`, shown while reconnecting
 after an open session dropped (`StreamOverlayState.error` carries the latest `StreamConnectionError`
 for custom slots); `TaskApprovalLabels` independently
 contains approval labels via `.taskApprovalLabels(_:)`. `connecting` replaces React's
@@ -64,8 +79,8 @@ and `StreamUnavailableView` can also be used independently.
 ## Liquid Glass chrome
 
 On iOS 26+, chrome uses native Liquid Glass by default: the status pill and retry card
-use themed glass surfaces, navigation uses one glass-effect container, and Retry/Approve
-use prominent glass buttons. Secondary approval and navigation actions use glass buttons.
+use themed glass surfaces, and Retry/Approve use prominent glass buttons. Secondary
+approval actions use glass buttons. The navigation row is the fixed dark bar described above.
 The video renderer never receives a glass effect. While reconnecting retains video, the
 placeholder has an opaque theme background so glass cannot sample it; the phone glyph
 appears only when no video is available.

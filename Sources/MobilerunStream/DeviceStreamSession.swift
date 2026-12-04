@@ -18,6 +18,8 @@
         @Published public private(set) var status: StreamStatus = .connecting
         @Published private(set) var isClosed = false
         @Published public private(set) var videoSize: VideoSize?
+        /// The reliable control data channel of the current connection is open.
+        @Published package private(set) var controlOpen = false
         /// Latest failed attempt; cleared once the stream connects again.
         @Published public private(set) var lastError: StreamConnectionError?
         /// Called on the main actor for every failed attempt with its reason; `final` means retries stopped.
@@ -99,6 +101,7 @@
                 self?.statistics.send(sample)
             })
             statistics.onObserversChanged = { [weak self] in self?.updateSampling() }
+            engine.onControlOpen = { [weak self] in self?.controlOpen = $0 }
             engine.onAttemptStarted = { [weak self] in
                 self?.attemptStartedAt = ProcessInfo.processInfo.systemUptime
             }

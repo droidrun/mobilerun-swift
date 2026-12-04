@@ -43,10 +43,13 @@ import UIKit
         app.launch()
         return app
     }
-    private func captureSurface(_ app: XCUIApplication, name: String, width: CGFloat) {
+    /// The streaming video is the fitted frame (9:20 until the size is known): 324 points wide in the
+    /// 720-point-high container, centered in the 375 or 1280 point viewport.
+    private static let phoneBoxWidth: CGFloat = 720 * 9 / 20
+    private func captureSurface(_ app: XCUIApplication, name: String) {
         let surface = app.otherElements["device-stream-surface"]
         XCTAssertTrue(surface.waitForExistence(timeout: 10))
-        XCTAssertEqual(surface.frame.width, width, accuracy: 1)
+        XCTAssertEqual(surface.frame.width, Self.phoneBoxWidth, accuracy: 1)
         XCTAssertEqual(surface.frame.height, 720, accuracy: 1)
         let attachment = XCTAttachment(screenshot: surface.screenshot())
         attachment.name = name
@@ -55,12 +58,12 @@ import UIKit
     }
     func testPublishLayoutNarrow() {
         let before = launch("publish-narrow-before")
-        captureSurface(before, name: "publish-before-375", width: 375)
+        captureSurface(before, name: "publish-before-375-phone-box")
         XCTAssertFalse(before.buttons["stream-publish-microphone"].exists)
         before.terminate()
         let after = launch("publish-narrow-after")
         XCTAssertTrue(after.buttons["Stop microphone"].waitForExistence(timeout: 10))
-        captureSurface(after, name: "publish-after-375", width: 375)
+        captureSurface(after, name: "publish-after-375-phone-box")
         after.terminate()
     }
     func testPublishLayoutWide() throws {
@@ -68,12 +71,12 @@ import UIKit
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
         let before = launch("publish-wide-before")
-        captureSurface(before, name: "publish-before-1280", width: 1280)
+        captureSurface(before, name: "publish-before-1280-phone-box")
         XCTAssertFalse(before.buttons["stream-publish-microphone"].exists)
         before.terminate()
         let after = launch("publish-wide-after")
         XCTAssertTrue(after.buttons["Stop microphone"].waitForExistence(timeout: 10))
-        captureSurface(after, name: "publish-after-1280", width: 1280)
+        captureSurface(after, name: "publish-after-1280-phone-box")
         after.terminate()
     }
     func testPublishPillBackgroundPassesThroughAndStatusDoesNotBlockVideo() {
@@ -176,15 +179,18 @@ import UIKit
             }
             XCTAssertTrue(toggle.exists)
             let expected = enabled ? "1" : "0"
-            for _ in 0..<2 {
+            // Slow CI simulators can swallow a tap during the Settings transition: retry, re-checking
+            // the row is on screen each time, and give the value change longer to appear.
+            for _ in 0..<3 {
                 if toggle.value as? String == expected { return }
+                if !toggle.isHittable { settings.swipeUp() }
                 // Current Settings exposes a row-sized switch containing the actual toggle.
                 // Activation can return during its zoom transition; verify the change before leaving.
                 let control = toggle.switches.firstMatch
                 if control.exists { control.tap() }
                 else { toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap() }
                 let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", expected), object: toggle)
-                if XCTWaiter.wait(for: [changed], timeout: 3) == .completed { return }
+                if XCTWaiter.wait(for: [changed], timeout: 6) == .completed { return }
             }
             XCTAssertEqual(toggle.value as? String, expected, toggle.debugDescription)
         }

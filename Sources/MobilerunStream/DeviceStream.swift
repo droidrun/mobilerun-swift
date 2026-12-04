@@ -44,6 +44,8 @@ import MobilerunStreamCore
     @ObservedObject private var session: DeviceStreamSession
     @StateObject private var lifecycle: StreamLifecycleAdapter
     @State private var defaultHandle = DeviceStreamHandle()
+    /// Measured height of the navigation slot; zero for an empty slot.
+    @State private var navigation = NavigationMeasure()
     private let suppliedHandle: DeviceStreamHandle?
     @Environment(\.streamTheme) private var theme
     @Environment(\.streamLabels) private var labels
@@ -51,15 +53,26 @@ import MobilerunStreamCore
     private let showsPublishControls: Bool
     private let showsNavigation: Bool
     private let slots: StreamSlots
+    private let deviceState: String?
+    private let showsResumeButton: Bool
+    private let onResume: (@MainActor () async throws -> Void)?
+    /// `deviceState` is the API state of the device; `"stopped"` shows the stopped view. `onResume`
+    /// runs when the user taps Play. The session stays host-owned and is never closed here.
     public init(session: DeviceStreamSession, hasControl: Bool = true,
                 showsNavigation: Bool = true, slots: StreamSlots = StreamSlots(),
-                handle: DeviceStreamHandle? = nil) {
+                handle: DeviceStreamHandle? = nil, deviceState: String? = nil,
+                showsResumeButton: Bool = true, onResume: (@MainActor () async throws -> Void)? = nil) {
         self.init(session: session, hasControl: hasControl, showsNavigation: showsNavigation,
-                  slots: slots, handle: handle, showsPublishControls: true)
+                  slots: slots, handle: handle, showsPublishControls: true, deviceState: deviceState,
+                  showsResumeButton: showsResumeButton, onResume: onResume)
     }
     public init(session: DeviceStreamSession, hasControl: Bool = true,
                 showsNavigation: Bool = true, slots: StreamSlots = StreamSlots(),
-                handle: DeviceStreamHandle? = nil, showsPublishControls: Bool = true) {
+                handle: DeviceStreamHandle? = nil, showsPublishControls: Bool = true,
+                deviceState: String? = nil, showsResumeButton: Bool = true,
+                onResume: (@MainActor () async throws -> Void)? = nil) {
+        self.deviceState = deviceState; self.showsResumeButton = showsResumeButton
+        self.onResume = onResume
         self.session = session; self.hasControl = hasControl
         self.showsPublishControls = showsPublishControls
         self.showsNavigation = showsNavigation; self.slots = slots; self.suppliedHandle = handle
@@ -67,26 +80,35 @@ import MobilerunStreamCore
     }
     public var body: some View {
         let handle = suppliedHandle ?? defaultHandle
-        let presentation = StreamPresentation(status: session.status, hasControl: hasControl, isClosed: session.isClosed)
-        VStack(spacing: 0) {
-            let context = StreamOverlayState(status: session.status, labels: labels, hasVideo: session.videoSize != nil, error: session.lastError, retry: session.retry)
-            ZStack {
-                theme.background
-                DeviceStreamView(session: session, hasControl: presentation.canControl, handle: handle)
-                if presentation.showsPlaceholder { slots.placeholder(context).allowsHitTesting(false) }
-                if presentation.showsUnavailable { slots.unavailable(context) }
-            }
-            .overlay(alignment: .bottom) {
-                let publish = PublishPresentation(capabilities: session.publishCapabilities,
-                    cameraSupported: session.supportsPublishCamera, shown: showsPublishControls,
-                    phase: session.publishState.phase, reason: session.publishState.reason)
-                if publish.visible {
-                    StreamPublishPill(session: session, presentation: publish).padding(16)
+        let presentation = StreamPresentation(status: session.status, hasControl: hasControl,
+            isClosed: session.isClosed, deviceState: deviceState, showsNavigation: showsNavigation,
+            controlOpen: session.controlOpen)
+        GeometryReader { proxy in
+            let rowHeight = presentation.showsNavigation ? navigation.height : 0
+            let cycle = NavigationMeasure.Key(container: proxy.size, streaming: presentation.isStreaming,
+                target: ObjectIdentifier(session), video: session.videoSize)
+            let box = presentation.isStreaming ? StreamStageLayout(
+                container: proxy.size, navigationHeight: rowHeight, size: session.videoSize) : nil
+            VStack(spacing: 0) {
+                stage(presentation, handle: handle)
+                    .frame(minWidth: box?.video.width, maxWidth: box?.video.width ?? .infinity,
+                           minHeight: box?.video.height, maxHeight: box?.video.height ?? .infinity)
+                if presentation.showsNavigation {
+                    slots.navigation(StreamNavigationState(canControl: presentation.navigationEnabled,
+                                                           onAction: handle.sendSystemKey))
+                        .frame(maxWidth: box?.navigation.width ?? .infinity)
+                        .background(GeometryReader { row in
+                            let sample = NavigationMeasure.Sample(height: row.size.height, key: cycle)
+                            Color.clear.preference(key: NavigationHeightKey.self, value: sample)
+                        })
                 }
-            }.clipped()
-            if showsNavigation {
-                slots.navigation(StreamNavigationState(canControl: presentation.canControl,
-                                                       onAction: handle.sendSystemKey))
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .onPreferenceChange(NavigationHeightKey.self) { sample in
+                // The sample carries the inputs of the render that measured it, so a measurement is
+                // never attributed to an older cycle. No sample means the row is not shown.
+                guard let sample else { return }
+                navigation.record(sample)
             }
         }
         .font(theme.typography).foregroundColor(theme.foreground)
@@ -96,6 +118,71 @@ import MobilerunStreamCore
             lifecycle.stop()
             session.disconnectPublishForView()
         }
+    }
+}
+
+/// Bounded measurement of the navigation slot. The row is measured at the fitted width, so a changed
+/// height fits once more. Each cycle (one set of layout inputs) allows at most two such passes; a new
+/// container size, stream state, target or video size starts a new cycle. Hidden rows are not measured.
+struct NavigationMeasure: Equatable {
+    struct Key: Equatable {
+        let container: CGSize
+        let streaming: Bool
+        let target: ObjectIdentifier
+        let video: VideoSize?
+    }
+    struct Sample: Equatable {
+        let height: CGFloat
+        let key: Key
+    }
+    static let maxPasses = 2
+    private(set) var height: CGFloat = 0
+    private var key: Key?
+    private var passes = 0
+    mutating func record(_ sample: Sample) {
+        if key != sample.key {
+            key = sample.key
+            passes = 0
+        }
+        guard abs(sample.height - height) > 0.5, passes < Self.maxPasses else { return }
+        passes += 1
+        height = sample.height
+    }
+}
+
+private struct NavigationHeightKey: PreferenceKey {
+    static let defaultValue: NavigationMeasure.Sample? = nil
+    static func reduce(value: inout NavigationMeasure.Sample?, nextValue: () -> NavigationMeasure.Sample?) {
+        value = nextValue() ?? value
+    }
+}
+
+extension DeviceStream {
+    /// Video, placeholder, unavailable and stopped views stacked in one clipped area.
+    @ViewBuilder fileprivate func stage(_ presentation: StreamPresentation, handle: DeviceStreamHandle)
+        -> some View {
+        let context = StreamOverlayState(status: session.status, labels: labels,
+            hasVideo: session.videoSize != nil, error: session.lastError, retry: session.retry)
+        ZStack {
+            theme.background
+            if presentation.showsStopped {
+                DeviceStopped(deviceState: deviceState, labels: labels,
+                              showsResumeButton: showsResumeButton, onResume: onResume,
+                              target: ObjectIdentifier(session))
+            } else {
+                DeviceStreamView(session: session, hasControl: presentation.canControl, handle: handle)
+            }
+            if presentation.showsPlaceholder { slots.placeholder(context).allowsHitTesting(false) }
+            if presentation.showsUnavailable { slots.unavailable(context) }
+        }
+        .overlay(alignment: .bottom) {
+            let publish = PublishPresentation(capabilities: session.publishCapabilities,
+                cameraSupported: session.supportsPublishCamera, shown: showsPublishControls,
+                phase: session.publishState.phase, reason: session.publishState.reason)
+            if publish.visible && !presentation.showsStopped {
+                StreamPublishPill(session: session, presentation: publish).padding(16)
+            }
+        }.clipped()
     }
 }
 
@@ -150,24 +237,37 @@ import MobilerunStreamCore
     }
 }
 @MainActor public struct StreamNavigationBar: View {
-    @Environment(\.streamTheme) private var theme
     @Environment(\.streamLabels) private var labels
     public var state: StreamNavigationState
     public init(state: StreamNavigationState) { self.state = state }
     public var body: some View {
-        StreamGlassGroup {
-            HStack(spacing: 8) {
-                key(.back, symbol: "chevron.left", label: labels.back)
-                key(.home, symbol: "house", label: labels.home)
-                key(.recent, symbol: "square.grid.2x2", label: labels.recent)
-            }.frame(height: StreamMetrics.navigationHeight)
-        }.background(theme.background)
-            .overlay(alignment: .top) { Rectangle().fill(theme.border).frame(height: 1) }
+        HStack(spacing: 0) {
+            key(.back, symbol: "chevron.left", label: labels.back)
+            key(.home, symbol: "circle", label: labels.home)
+            key(.recent, symbol: "square", label: labels.recent)
+        }
+        .padding(.horizontal, 4).padding(.vertical, 4)
+        .frame(maxWidth: .infinity)
+        .background(Color.black.opacity(0.95))
     }
     private func key(_ key: SystemKey, symbol: String, label: String) -> some View {
         Button { if state.canControl { state.onAction(key) } } label: {
-            Image(systemName: symbol).frame(maxWidth: .infinity, maxHeight: .infinity)
-        }.modifier(StreamChromeButton(kind: .navigation)).accessibilityLabel(label).disabled(!state.canControl)
+            Image(systemName: symbol).font(.system(size: 14))
+                .frame(maxWidth: 28, maxHeight: 28).aspectRatio(1, contentMode: .fit)
+                .contentShape(Circle())
+        }
+        .buttonStyle(StreamNavigationKeyStyle())
+        .frame(maxWidth: .infinity)
+        .accessibilityLabel(label).disabled(!state.canControl)
+    }
+}
+/// Cloud look: fixed colours that do not follow `StreamTheme`.
+private struct StreamNavigationKeyStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundColor(Color.white.opacity(enabled ? 0.55 : 0.3))
+            .background(Circle().fill(Color.white.opacity(configuration.isPressed ? 0.1 : 0)))
     }
 }
 #endif

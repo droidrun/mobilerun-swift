@@ -691,7 +691,8 @@ import UIKit
         let after = try #require(Self.surface(host.view))
         #expect(before === after)
         #expect(after.bounds == originalBounds)
-        #expect(after.bounds.width == CGFloat(width))
+        // The streaming video is the fitted frame (default 9/20 until the size is known).
+        #expect(abs(after.bounds.width - 324) <= 1)
         #expect(after.bounds.height == 720)
     }
     private static func surface(_ view: UIView) -> DeviceStreamUIView? {

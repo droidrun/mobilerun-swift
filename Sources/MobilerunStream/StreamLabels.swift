@@ -29,6 +29,9 @@ public struct StreamLabels: Sendable, Equatable, StreamCustomizable {
     public var publishPermissionDenied: String
     public var publishNotAllowed: String
     public var publishFailed: String
+    public var resume: String
+    public var stopped: String
+    public var starting: String
     public init(connecting: String = "connecting", reconnecting: String = "reconnecting",
                 reconnectingAttempt: String = "reconnecting ({attempt}/{max})", disconnected: String = "disconnected",
                 unavailable: String = "device stream unavailable", retry: String = "Retry",
@@ -47,7 +50,9 @@ public struct StreamLabels: Sendable, Equatable, StreamCustomizable {
                 publishStarting: String = "Starting inputs",
                 publishPermissionDenied: String = "Microphone or camera permission denied",
                 publishNotAllowed: String = "Publishing is not allowed",
-                publishFailed: String = "Could not publish inputs") {
+                publishFailed: String = "Could not publish inputs",
+                resume: String = "Resume device", stopped: String = "Device stopped",
+                starting: String = "Starting") {
         self.connecting = connecting; self.reconnecting = reconnecting
         self.reconnectingAttempt = reconnectingAttempt; self.disconnected = disconnected
         self.unavailable = unavailable
@@ -56,6 +61,7 @@ public struct StreamLabels: Sendable, Equatable, StreamCustomizable {
         self.publishStarting = publishStarting; self.publishPermissionDenied = publishPermissionDenied
         self.publishNotAllowed = publishNotAllowed; self.publishFailed = publishFailed
         self.retry = retry; self.back = back; self.home = home; self.recent = recent
+        self.resume = resume; self.stopped = stopped; self.starting = starting
     }
     package func publishLabel(_ state: PublishState) -> String? {
         switch state.phase {

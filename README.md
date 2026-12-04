@@ -141,6 +141,11 @@ session.start() // In the main-actor session owner.
 DeviceStream(session: session) // In your SwiftUI view.
 ```
 
+Pass `deviceState:` (the device's API state), `onResume:` and optionally `showsResumeButton: false`
+to show the stopped screen with a Play button; see the [default UI guide](docs/default-ui.md).
+After the device leaves `stopped`, call the session's retry when its status is unavailable, or
+start a fresh session; do not start a session while the device is stopped.
+
 Keep the session across view remounts and call `session.close()` on owner teardown.
 Keep your API key on the server; recreate the session when switching devices.
 
