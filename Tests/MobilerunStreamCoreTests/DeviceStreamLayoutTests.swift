@@ -13,6 +13,7 @@ import MobilerunProtocol
 private final class RowProbeView: UIView {}
 /// 40 points tall from 500 points wide, 60 from 340, else 100: the height depends on the fitted width,
 /// so a 0.45 portrait frame uses both of its passes (60 → 100) before the ratio changes.
+@available(iOS 16.0, *)
 private struct NarrowTallRow: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? 0
@@ -38,6 +39,7 @@ private struct RowProbe: UIViewRepresentable {
         session.presentForTesting(.connected)
         return session
     }
+    @available(iOS 16.0, *)
     private func stream(_ session: DeviceStreamSession, rowHeight: CGFloat?, state: String? = nil,
                         showsNavigation: Bool = true, widthDependentRow: Bool = false) -> some View {
         var slots = StreamSlots()
@@ -76,6 +78,7 @@ private struct RowProbe: UIViewRepresentable {
         return view.subviews.lazy.compactMap { find($0) as T? }.first
     }
 
+    @available(iOS 16.0, *)
     @Test func wideFrameFitsTheWidthAndTheRowSitsUnderIt() async throws {
         let live = try session(VideoSize(width: 1920, height: 1080))
         defer { live.close() }
@@ -88,6 +91,7 @@ private struct RowProbe: UIViewRepresentable {
         #expect(abs(row.minY - f.video.maxY) <= 1)
         #expect(abs(row.width - f.video.width) <= 1)
     }
+    @available(iOS 16.0, *)
     @Test func portraitFrameInAWideContainerKeepsTheRatioAndTheRowWidth() async throws {
         let live = try session(VideoSize(width: 360, height: 800))
         defer { live.close() }
@@ -100,6 +104,7 @@ private struct RowProbe: UIViewRepresentable {
         #expect(abs(row.minY - f.video.maxY) <= 1)
         #expect(abs(f.video.height - 764) <= 1)
     }
+    @available(iOS 16.0, *)
     @Test func theNavigationBudgetIsTheMeasuredSlotHeight() async throws {
         let live = try session(VideoSize(width: 360, height: 800))
         defer { live.close() }
@@ -114,6 +119,7 @@ private struct RowProbe: UIViewRepresentable {
         guard let row = f.row else { return false }
         return f.video.minY >= -1 && row.maxY <= container.height + 1 && abs(row.minY - f.video.maxY) <= 1
     }
+    @available(iOS 16.0, *)
     @Test func hidingAndShowingTheRowBudgetsItAgain() async throws {
         let live = try session(VideoSize(width: 360, height: 800))
         defer { live.close() }
@@ -130,6 +136,7 @@ private struct RowProbe: UIViewRepresentable {
         #expect(abs(shown.video.height - 764) <= 1)
         #expect(inside(shown, container))
     }
+    @available(iOS 16.0, *)
     @Test func aWidthDependentRowIsBudgetedAfterTheVideoRatioChanges() async throws {
         let portrait = try session(VideoSize(width: 360, height: 800))
         let wider = try session(VideoSize(width: 800, height: 1000))
@@ -146,6 +153,7 @@ private struct RowProbe: UIViewRepresentable {
         #expect(abs(changed.video.height - 760) <= 1)
         #expect(abs(try #require(changed.row).height - 40) <= 1)
     }
+    @available(iOS 16.0, *)
     @Test func defaultKeysStayInsideANarrowRow() async throws {
         let live = try session(VideoSize(width: 360, height: 800))
         defer { live.close() }
@@ -157,6 +165,7 @@ private struct RowProbe: UIViewRepresentable {
         #expect(runs.keys.allSatisfy { $0.lowerBound >= bar.lowerBound && $0.upperBound <= bar.upperBound })
         #expect(bar.count < 100)
     }
+    @available(iOS 16.0, *)
     @Test func stoppedPillTakesTheThemeTypography() throws {
         let stopped = DeviceStreamSession(credentials: { nil })
         let size = CGSize(width: 400, height: 300)
@@ -171,6 +180,7 @@ private struct RowProbe: UIViewRepresentable {
 
     private struct Pixel { var red: Int; var green: Int; var blue: Int
         var bright: Bool { red > 60 && green > 60 && blue > 60 } }
+    @available(iOS 16.0, *)
     private func pixelRows(of view: some View, in size: CGSize, rows: Range<Int>) throws -> [Pixel] {
         let renderer = ImageRenderer(content: view.frame(width: size.width, height: size.height)
             .background(Color.black).environment(\.colorScheme, .dark))
@@ -187,6 +197,7 @@ private struct RowProbe: UIViewRepresentable {
         } }
     }
     /// Horizontal runs of bright icon pixels and the extent of the dark bar, in the row band's middle line.
+    @available(iOS 16.0, *)
     private func keyRuns(of view: some View, in size: CGSize) throws
         -> (keys: [ClosedRange<Int>], bar: ClosedRange<Int>?) {
         let line = Int(size.height) - 18
@@ -200,6 +211,7 @@ private struct RowProbe: UIViewRepresentable {
         let dark = pixels.indices.filter { pixels[$0].blue < 40 }
         return (keys, dark.first.flatMap { low in dark.last.map { low...$0 } })
     }
+    @available(iOS 16.0, *)
     @Test func aNewTargetStartsAtTheDefaultRatioUntilItsSizeIsKnown() async throws {
         let first = try session(VideoSize(width: 1080, height: 1920))
         let second = try session(nil)

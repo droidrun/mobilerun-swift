@@ -32,15 +32,21 @@ func lateEventOfARetiredPeerIsIgnored() async throws {
     h.peers[0].onEvent?(.state(.failed))
     #expect(!h.engine.controlOpen)
     h.clock.advance(to: 1000)
-    h.sockets[1].onEvent?(.opened)
-    try h.sockets[1].receive(h.object("server-rtc-configuration"))
-    await settle { h.peers.count == 2 }
-    h.peers[1].onEvent?(.channel(id: 1, open: true))
+    // The reconnect fetches fresh credentials and may mount once more; use the attempt that survives.
+    await settle { h.credentialCalls == 2 }
+    await drain()
+    let socket = try #require(h.sockets.last)
+    let known = h.peers.count
+    socket.onEvent?(.opened)
+    try socket.receive(h.object("server-rtc-configuration"))
+    await settle { h.peers.count == known + 1 }
+    let current = try #require(h.peers.last)
+    current.onEvent?(.channel(id: 1, open: true))
     #expect(h.engine.controlOpen)
     retired?(.channel(id: 1, open: false))
     #expect(h.engine.controlOpen)
     retired?(.channel(id: 1, open: true))
-    h.peers[1].onEvent?(.channel(id: 1, open: false))
+    current.onEvent?(.channel(id: 1, open: false))
     #expect(!h.engine.controlOpen)
 }
 
